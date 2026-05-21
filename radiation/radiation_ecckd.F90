@@ -257,7 +257,6 @@ contains
   subroutine print_ckd_model(this)
 
     use radiation_io, only : nulout
-    use radiation_gas_constants
 
     class(ckd_model_type), intent(in)  :: this
 
@@ -559,6 +558,8 @@ contains
         ! Concentration multiplier
         simple_multiplier(jlev) = global_multiplier &
              &  * (pressure_hl(jcol,jlev+1) - pressure_hl(jcol,jlev))
+        ! To account for virtual temperature effects, divide the line above as follows:
+        ! &  / (1.0_jprb + 0.608_jprb * mole_fraction_fl(jcol,jlev,this%i_gas_mapping(IH2O)))
       end do
 
       optical_depth_fl(:,:,jcol) = 0.0_jprb
@@ -766,6 +767,8 @@ contains
         ! Concentration multiplier
         simple_multiplier(jcol,jlev) = global_multiplier &
              &  * (pressure_hl(jcol,jlev+1) - pressure_hl(jcol,jlev))
+        ! To account for virtual temperature effects, divide the line above as follows
+        ! &  * (1.0_jprb + 0.608_jprb * mole_fraction_fl(jcol,jlev,this%i_gas_mapping(IH2O)))
       end do
     end do
 
