@@ -15,7 +15,7 @@ cmake_minimum_required( VERSION 3.20 FATAL_ERROR )
 # repository during the configure stage.
 
 # For that, we first try to find ecbuild (QUIETly) ...
-set( MINIMUM_ECBUILD_VERSION 3.14.0 )
+set( MINIMUM_ECBUILD_VERSION 3.14.2 )
 find_package( ecbuild ${MINIMUM_ECBUILD_VERSION} HINTS ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../ecbuild QUIET )
 
 # ... or, if it cannot be found, download it via FetchContent ...
@@ -53,6 +53,21 @@ ecbuild_add_option(
 if( HAVE_FIAT AND fiat_HAVE_MPI )
     list( APPEND ECRAD_COMPILE_DEFINITIONS EASY_NETCDF_READ_MPI )
 endif()
+
+ecbuild_add_option(
+    FEATURE FIELD_API
+    DEFAULT ON
+    DESCRIPTION "Enable FIELD_API-based driver variant"
+    REQUIRED_PACKAGES "field_api"
+)
+
+find_program(FYPP fypp)
+ecbuild_add_option(
+    FEATURE FYPP
+    DEFAULT OFF
+    DESCRIPTION "Use FYPP to re-generate Fortran code for FIELD_API-based driver variant"
+    CONDITION NOT FYPP-NOTFOUND
+)
 
 ecbuild_add_option(
     FEATURE OMP

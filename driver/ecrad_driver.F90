@@ -294,6 +294,12 @@ program ecrad_driver
 
   ! Ensure the units of the gas mixing ratios are what is required
   ! by the gas absorption model
+#ifdef BITIDENTITY_TESTING
+  ! The IFS-style drivers first convert gases to mass mixing ratios for
+  ! their interface. Follow the same conversion path so that ecCKD sees
+  ! identically rounded volume mixing ratios in bit-identity tests.
+  call gas%set_units(IMassMixingRatio)
+#endif
   call set_gas_units(config, gas)
 
   ! Compute saturation with respect to liquid (needed for aerosol
@@ -386,6 +392,7 @@ program ecrad_driver
 #ifndef NO_OPENMP
   tstop = omp_get_wtime()
   write(nulout, '(a,g12.5,a)') 'Time elapsed in radiative transfer: ', tstop-tstart, ' seconds'
+  write(nulout, '(a,i0)') 'Columns/s : ', int((ncol*driver_config%nrepeat)/(tstop-tstart))
 #endif
 
   ! --------------------------------------------------------

@@ -8,8 +8,19 @@
 # nor does it submit to any jurisdiction.
 
 set( TEST_IFS_INPUT "${CMAKE_CURRENT_SOURCE_DIR}/ecrad_meridian.nc" )
-set( TEST_IFS_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/configCY49R1.nam" )
-set( TEST_ECCKD_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/configCY49R1_ecckd.nam" )
+set( TEST_IFS_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/configCY50R1.nam" )
+set( TEST_ECCKD_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/configCY50R1_ecckd.nam" )
+
+ecbuild_add_test(
+    TARGET rrtm_prepare_gases_levels_${PREC}
+    SOURCES rrtm_prepare_gases_levels.F90
+    LIBS ecrad.${PREC} ecrad_base.${PREC}
+)
+
+# Keep the other precision's modules out of the compiler's module search path.
+set_target_properties( rrtm_prepare_gases_levels_${PREC} PROPERTIES
+    Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module" )
+file( MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module" )
 
 if( "${PREC}" STREQUAL "sp" )
     set( TEST_IFS_REFERENCE_LW_THRESHOLD 0.5 )
@@ -93,6 +104,7 @@ function( add_ecrad_ifs_test )
         endif()
         set( CONFIG_NAM "${CMAKE_CURRENT_BINARY_DIR}/config_${_PAR_NAME}.nam" )
         list( APPEND _PAR_NAMELIST_OPTIONS "directory_name=\\\"data\\\"" )
+        list( APPEND _PAR_NAMELIST_OPTIONS "nblocksize=15" )
         add_custom_command(
             OUTPUT ${CONFIG_NAM}
             COMMAND
@@ -134,17 +146,19 @@ function( add_ecrad_ifs_test )
         endif()
 
         # Run all drivers with net flux outputs
-        foreach( binary ecrad_${PREC} ecrad_ifs_${PREC} ecrad_ifs_blocked_${PREC} )
+        foreach( binary ecrad_${PREC} ecrad_ifs_${PREC} ecrad_ifs_blocked_${PREC} ecrad_ifs_field_api_${PREC} )
 
-            ecbuild_add_test(
-                TARGET ${binary}_${_PAR_NAME}_net
-                COMMAND ${binary}
-                ARGS
-                    ${CONFIG_NET_NAM}
-                    ${TEST_IFS_INPUT}
-                    output_${binary}_${_PAR_NAME}_net.nc
-                DEPENDS config_${_PAR_NAME}_${PREC}_net
-            )
+            if( TARGET ${binary} )
+                ecbuild_add_test(
+                    TARGET ${binary}_${_PAR_NAME}_net
+                    COMMAND ${binary}
+                    ARGS
+                        ${CONFIG_NET_NAM}
+                        ${TEST_IFS_INPUT}
+                        output_${binary}_${_PAR_NAME}_net.nc
+                    DEPENDS config_${_PAR_NAME}_${PREC}_net
+                )
+                endif()
 
         endforeach()
 
@@ -185,7 +199,7 @@ function( add_ecrad_ifs_test )
                 list( APPEND NCCMP_OPTIONS VALIDATION_DEPENDS ecrad_${PREC}_${_PAR_NAME} )
             endif()
 
-            foreach( binary ecrad_ifs_${PREC} ecrad_ifs_blocked_${PREC} )
+            foreach( binary ecrad_ifs_${PREC} ecrad_ifs_blocked_${PREC} ecrad_ifs_field_api_${PREC} )
 
                 if( TARGET ${binary} )
                     add_ecrad_nccmp_test(
@@ -205,7 +219,7 @@ function( add_ecrad_ifs_test )
 endfunction( add_ecrad_ifs_test )
 
 ##############################################################################
-# Tests of CY49R1 configuration with RRTMG gas optics model and
+# Tests of CY50R1 configuration with RRTMG gas optics model and
 # various solvers, using ${TEST_IFS_CONFIG} config file
 
 # IFS default: McICA solver with exponential-exponential overlap
