@@ -498,8 +498,6 @@ contains
 
     ! Local variables
 
-    real(jprb), pointer :: molar_abs(:,:,:), molar_abs_conc(:,:,:,:)
-
     ! Natural logarithm of pressure at full levels
     real(jprb) :: log_pressure_fl(nlev)
 
@@ -566,56 +564,87 @@ contains
       
       do jgas = 1,this%ngas
 
-        associate (single_gas => this%single_gas(jgas))
+        associate (single_gas     => this%single_gas(jgas), &
+             &     molar_abs      => this%single_gas(jgas)%molar_abs, &
+             &     molar_abs_conc => this%single_gas(jgas)%molar_abs_conc)
+          
           igascode = this%single_gas(jgas)%i_gas_code
           
           select case (single_gas%i_conc_dependence)
             
           case (IConcDependenceLinear)
-            molar_abs => this%single_gas(jgas)%molar_abs
             multiplier = simple_multiplier * mole_fraction_fl(jcol,:,igascode)
 
             multiplier = multiplier * local_concentration_scaling(igascode)
-            do jlev = 1,nlev
-              optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
-                   &   + multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
-                   &                                       +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
-                   &                        +(tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
-                   &                                       +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
-            end do
+
+            if (.not. single_gas%do_logarithmic_interpolation) then
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &   + multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                       +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                        +(tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                       +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            else
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &   + multiplier(jlev) * exp((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                          +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                           +(tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                          +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            end if
 
           case (IConcDependenceRelativeLinear)
-            molar_abs => this%single_gas(jgas)%molar_abs
 
             multiplier = simple_multiplier &
                    &  * (mole_fraction_fl(jcol,:,igascode)*local_concentration_scaling(igascode) &
                    &     - single_gas%reference_mole_frac)
-            
-            do jlev = 1,nlev
-              optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
-                   &     + multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
-                   &                                         +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
-                   &                         + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
-                   &                                         +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
-            end do
+
+            if (.not. single_gas%do_logarithmic_interpolation) then
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &     + multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                         +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                         + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                         +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            else
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &     + multiplier(jlev) * exp((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                            +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                            + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                            +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            end if
 
           case (IConcDependenceNone)
             ! Composite gases
-            molar_abs => this%single_gas(jgas)%molar_abs
-            do jlev = 1,nlev
-              optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
-                   &   + simple_multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
-                   &                                              +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
-                   &                              + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
-                   &                                              +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
-            end do
+
+            if (.not. single_gas%do_logarithmic_interpolation) then
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &   + simple_multiplier(jlev) * ((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                              +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                              + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                              +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            else
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &   + simple_multiplier(jlev) * exp((tw1(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)) &
+                     &                                                 +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev))) &
+                     &                                 + (tw2(jlev)) * (pw1(jlev) * molar_abs(:,ip1(jlev),it1(jlev)+1) &
+                     &                                                 +pw2(jlev) * molar_abs(:,ip1(jlev)+1,it1(jlev)+1)))
+              end do
+            end if
 
           case (IConcDependenceLUT)
 
             scaling = local_concentration_scaling(igascode)
             
             ! Logarithmic interpolation in concentration space
-            molar_abs_conc => this%single_gas(jgas)%molar_abs_conc
             mole_frac1 = exp(single_gas%log_mole_frac1)
             do jlev = 1,nlev
               ! Take care of mole_fraction == 0
@@ -634,18 +663,35 @@ contains
               !      &                       +pw2 * molar_abs_conc(:,ip1+1,it1,ic1+1)) &
               !      &                +tw2 * (pw1 * molar_abs_conc(:,ip1,it1+1,ic1+1) &
               !      &                       +pw2 * molar_abs_conc(:,ip1+1,it1+1,ic1+1)))
-            do jlev = 1,nlev
-              optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
-                   &  + (simple_multiplier(jlev) * mole_fraction_fl(jcol,jlev,igascode) * scaling) * ( &
-                   &      (cw1(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)) &
-                   &     +(cw1(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)) &
-                   &     +(cw1(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)) &
-                   &     +(cw1(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)) &
-                   &     +(cw2(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)+1) &
-                   &     +(cw2(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)+1) &
-                   &     +(cw2(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)+1) &
-                   &     +(cw2(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)+1))
-            end do
+
+            if (.not. single_gas%do_logarithmic_interpolation) then
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &  + (simple_multiplier(jlev) * mole_fraction_fl(jcol,jlev,igascode) * scaling) * ( &
+                     &      (cw1(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)) &
+                     &     +(cw1(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)) &
+                     &     +(cw1(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)) &
+                     &     +(cw1(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)) &
+                     &     +(cw2(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)+1) &
+                     &     +(cw2(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)+1) &
+                     &     +(cw2(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)+1) &
+                     &     +(cw2(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)+1))
+              end do
+            else
+              do jlev = 1,nlev
+                optical_depth_fl(:,jlev,jcol) = optical_depth_fl(:,jlev,jcol) &
+                     &  + (simple_multiplier(jlev) * mole_fraction_fl(jcol,jlev,igascode) * scaling) &
+                     &  * exp((cw1(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)) &
+                     &       +(cw1(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)) &
+                     &       +(cw1(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)) &
+                     &       +(cw1(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)) &
+                     &       +(cw2(jlev) * tw1(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev),ic1(jlev)+1) &
+                     &       +(cw2(jlev) * tw1(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev),ic1(jlev)+1) &
+                     &       +(cw2(jlev) * tw2(jlev) * pw1(jlev)) * molar_abs_conc(:,ip1(jlev),it1(jlev)+1,ic1(jlev)+1) &
+                     &       +(cw2(jlev) * tw2(jlev) * pw2(jlev)) * molar_abs_conc(:,ip1(jlev)+1,it1(jlev)+1,ic1(jlev)+1))
+              end do
+            end if
+            
           end select
             
         end associate
@@ -701,8 +747,6 @@ contains
     real(jprb),  optional, intent(out) :: rayleigh_od_fl(this%ng,nlev,istartcol:iendcol)
 
     ! Local variables
-
-    real(jprb), pointer :: molar_abs(:,:,:), molar_abs_conc(:,:,:,:)
 
     ! Natural logarithm of pressure at full levels
     real(jprb) :: log_pressure_fl
@@ -774,110 +818,186 @@ contains
 
     do jgas = 1,this%ngas
 
-      associate (single_gas => this%single_gas(jgas))
+      associate (single_gas     => this%single_gas(jgas), &
+           &     molar_abs      => this%single_gas(jgas)%molar_abs, &
+           &     molar_abs_conc => this%single_gas(jgas)%molar_abs_conc)
+
         igascode = this%single_gas(jgas)%i_gas_code
           
         select case (single_gas%i_conc_dependence)
             
         case (IConcDependenceLinear)
-          molar_abs => this%single_gas(jgas)%molar_abs
 
-          do jlev = 1,nlev
-            do jg = 1, this%ng
-              do jcol = istartcol,iendcol
-                multiplier = simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) &
-                   &                * local_concentration_scaling(igascode)
-
-                od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
-                   &        + (multiplier*tw1(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
-                   &        + (multiplier*tw2(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
+          if (.not. single_gas%do_logarithmic_interpolation) then
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  multiplier = simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) &
+                       &                * local_concentration_scaling(igascode)
+                  
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + (multiplier*tw1(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &                                  +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &  + (multiplier*tw2(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &                                  +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
+                end do
               end do
             end do
-          end do
+          else
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  multiplier = simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) &
+                       &                * local_concentration_scaling(igascode)
+                  
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + multiplier * exp(tw1(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &                                      +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &                   + tw2(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &                                      +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1)))
+                end do
+              end do
+            end do
+          end if
 
         case (IConcDependenceRelativeLinear)
-          molar_abs => this%single_gas(jgas)%molar_abs
 
-          do jlev = 1,nlev
-            do jg = 1, this%ng
-              do jcol = istartcol,iendcol
-                 multiplier = simple_multiplier(jcol,jlev)  * (mole_fraction_fl(jcol,jlev,igascode) &
-                   & * local_concentration_scaling(igascode) &
-                   & - single_gas%reference_mole_frac)
+          if (.not. single_gas%do_logarithmic_interpolation) then
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  multiplier = simple_multiplier(jcol,jlev)  * (mole_fraction_fl(jcol,jlev,igascode) &
+                       & * local_concentration_scaling(igascode) &
+                       & - single_gas%reference_mole_frac)
 
-                od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
-                   &        + (multiplier*tw1(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
-                   &        + (multiplier*tw2(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + (multiplier*tw1(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &                                  +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &  + (multiplier*tw2(jcol,jlev)) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &                                  +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
+                end do
               end do
             end do
-          end do
+          else
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  multiplier = simple_multiplier(jcol,jlev)  * (mole_fraction_fl(jcol,jlev,igascode) &
+                       & * local_concentration_scaling(igascode) &
+                       & - single_gas%reference_mole_frac)
+
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + multiplier * exp(tw1(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &                                       +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &                   + tw2(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &                                      +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1)))
+                end do
+              end do
+            end do
+          end if
 
         case (IConcDependenceNone)
           ! Composite gases
-          molar_abs => this%single_gas(jgas)%molar_abs
 
-          do jlev = 1,nlev
-            do jg = 1, this%ng
-              do jcol = istartcol,iendcol
-                od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
-                   &        + (simple_multiplier(jcol,jlev)*tw1(jcol,jlev)) *   &
-                   &                (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
-                   &        + (simple_multiplier(jcol,jlev)*tw2(jcol,jlev)) *   &
-                   &                (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
-                   &                +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
-              end do
-            end do
-          end do
-
-          case (IConcDependenceLUT)
-            scaling = local_concentration_scaling(igascode)
-            ! Logarithmic interpolation in concentration space
-            molar_abs_conc => this%single_gas(jgas)%molar_abs_conc
-            mole_frac1 = exp(single_gas%log_mole_frac1)
-
+          if (.not. single_gas%do_logarithmic_interpolation) then
             do jlev = 1,nlev
-              do jcol = istartcol,iendcol
-                ! Take care of mole_fraction == 0
-                log_conc = log(max(mole_fraction_fl(jcol,jlev,igascode)*scaling, mole_frac1))
-                cindex1  = (log_conc - single_gas%log_mole_frac1) / single_gas%d_log_mole_frac
-                cindex1  = 1.0_jprb + max(0.0_jprb, min(cindex1, single_gas%n_mole_frac-1.0001_jprb))
-                ic1(jcol,jlev) = int(cindex1)
-                cw2(jcol,jlev) = cindex1 - ic1(jcol,jlev)
-                cw1(jcol,jlev) = 1.0_jprb - cw2(jcol,jlev)
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + (simple_multiplier(jcol,jlev)*tw1(jcol,jlev)) *   &
+                       &         (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &         +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &  + (simple_multiplier(jcol,jlev)*tw2(jcol,jlev)) *   &
+                       &         (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &         +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1))
+                end do
               end do
             end do
-
-          do jlev = 1,nlev
-            do jg = 1, this%ng
-!NEC$ select_vector
-              do jcol = istartcol,iendcol
-
-                od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
-                   &  + (simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) *scaling) * ( &
-                   &      (cw1(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)) &
-                   &     +(cw1(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)) &
-                   &     +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)) &
-                   &     +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)) &
-                   &     +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)+1) &
-                   &     +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)+1) &
-                   &     +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)+1) &
-                   &     +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) * &
-                   &      molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)+1))
+          else
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+                do jcol = istartcol,iendcol
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) + simple_multiplier(jcol,jlev) &
+                       &  * exp(tw1(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)) &
+                       &                         +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev))) &
+                       &      + tw2(jcol,jlev) * (pw1(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev),it1(jcol,jlev)+1) &
+                       &                         +pw2(jcol,jlev) * molar_abs(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1)))
+                end do
               end do
+            end do
+          end if
+
+        case (IConcDependenceLUT)
+          scaling = local_concentration_scaling(igascode)
+          ! Logarithmic interpolation in concentration space
+          mole_frac1 = exp(single_gas%log_mole_frac1)
+          
+          do jlev = 1,nlev
+            do jcol = istartcol,iendcol
+              ! Take care of mole_fraction == 0
+              log_conc = log(max(mole_fraction_fl(jcol,jlev,igascode)*scaling, mole_frac1))
+              cindex1  = (log_conc - single_gas%log_mole_frac1) / single_gas%d_log_mole_frac
+              cindex1  = 1.0_jprb + max(0.0_jprb, min(cindex1, single_gas%n_mole_frac-1.0001_jprb))
+              ic1(jcol,jlev) = int(cindex1)
+              cw2(jcol,jlev) = cindex1 - ic1(jcol,jlev)
+              cw1(jcol,jlev) = 1.0_jprb - cw2(jcol,jlev)
             end do
           end do
+
+          if (.not. single_gas%do_logarithmic_interpolation) then
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+!NEC$ select_vector
+                do jcol = istartcol,iendcol
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + (simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) *scaling) * ( &
+                       &      (cw1(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)) &
+                       &     +(cw1(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)) &
+                       &     +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)) &
+                       &     +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)) &
+                       &     +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)+1) &
+                       &     +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)+1) &
+                       &     +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)+1) &
+                       &     +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) &
+                       &      * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)+1))
+                end do
+              end do
+            end do
+          else
+            do jlev = 1,nlev
+              do jg = 1, this%ng
+!NEC$ select_vector
+                do jcol = istartcol,iendcol
+                  od_fl(jcol,jg,jlev) = od_fl(jcol,jg,jlev) &
+                       &  + (simple_multiplier(jcol,jlev) * mole_fraction_fl(jcol,jlev,igascode) *scaling) &
+                       &  * exp((cw1(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)) &
+                       &       +(cw1(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)) &
+                       &       +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)) &
+                       &       +(cw1(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)) &
+                       &       +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw1(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev),ic1(jcol,jlev)+1) &
+                       &       +(cw2(jcol,jlev) * tw1(jcol,jlev) * pw2(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev),ic1(jcol,jlev)+1) &
+                       &       +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw1(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev),it1(jcol,jlev)+1,ic1(jcol,jlev)+1) &
+                       &       +(cw2(jcol,jlev) * tw2(jcol,jlev) * pw2(jcol,jlev)) &
+                       &           * molar_abs_conc(jg,ip1(jcol,jlev)+1,it1(jcol,jlev)+1,ic1(jcol,jlev)+1))
+                end do
+              end do
+            end do
+          end if
+          
         end select
             
       end associate

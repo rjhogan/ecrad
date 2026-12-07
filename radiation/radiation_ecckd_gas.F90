@@ -32,7 +32,7 @@ module radiation_ecckd_gas
          &        IConcDependenceLUT, &
          &        IConcDependenceRelativeLinear
   end enum
-
+  
   !---------------------------------------------------------------------
   ! This derived type describes a correlated k-distribution
   ! representation of an individual gas (including composite gases)
@@ -69,6 +69,10 @@ module radiation_ecckd_gas
     real(jprb) :: log_mole_frac1 = 0.0_jprb, d_log_mole_frac = 1.0_jprb
     integer    :: n_mole_frac = 0
 
+    ! Do we interpolate the logarithm of the molar absorption
+    ! coefficient in temperature/pressure(/concentration) space?
+    logical :: do_logarithmic_interpolation = .false.
+    
   contains
 
     procedure :: read => read_ckd_gas
@@ -97,12 +101,30 @@ contains
     ! Local storage for mole fraction coordinate variable
     real(jprb), allocatable :: mole_fraction(:)
 
+    ! Interpolation method: 0=linear, 1=logarithmic
+    integer :: interp_method_code
+    
     this%i_gas_code = i_gas_code
 
     call file%get(gas_name // "_conc_dependence_code", this%i_conc_dependence)
+
+    if (file%exists(gas_name // "_interp_method_code")) then
+      call file%get(gas_name // "_interp_method_code", interp_method_code)
+      if (interp_method_code > 0) then
+        this%do_logarithmic_interpolation = .true.
+      else
+        this%do_logarithmic_interpolation = .false.
+      end if
+    else
+      this%do_logarithmic_interpolation = .false.
+    end if
+    
     if (this%i_conc_dependence == IConcDependenceLut) then
       call file%get(gas_name // "_molar_absorption_coeff", &
            &        this%molar_abs_conc)
+      if (this%do_logarithmic_interpolation) then
+        this%molar_abs_conc = log(this%molar_abs_conc)
+      end if
       call file%get(gas_name // "_mole_fraction", mole_fraction)
       this%log_mole_frac1  = log(mole_fraction(1))
       this%n_mole_frac     = size(mole_fraction)
@@ -112,6 +134,9 @@ contains
     else
       call file%get(gas_name // "_molar_absorption_coeff", &
            &        this%molar_abs)
+      if (this%do_logarithmic_interpolation) then
+        this%molar_abs = log(this%molar_abs)
+      end if
     end if
 
     if (this%i_conc_dependence == IConcDependenceRelativeLinear) then

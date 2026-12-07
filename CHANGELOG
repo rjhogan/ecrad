@@ -1,3 +1,7 @@
+version 1.8.1 (unpublished)
+	- Added capability for ecCKD to interpolate logarithm of molar
+	  absorption (particularly for water vapour)
+
 version 1.8.0 (4 November 2026)
 	- Array components in single_level_type, thermodynamics_type, gas_type,
 	  cloud_type, aerosol_type and flux_type now use pointers rather than
